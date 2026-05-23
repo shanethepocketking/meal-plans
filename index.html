@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<script type="application/json" id="cowork-artifact-meta">
+{
+  "name": "Shanes Meals",
+  "schemaVersion": 1,
+  "description": "Shane's all-in-one meal planning app. Schedule plan types (Training/Rest × Home/Office/Weekend) for each day of the week. Meals tab shows full macro breakdown and meal details for any day. Prep tab generates a batch prep checklist for the week. Grocery tab auto-calculates a shopping list from the schedule, organized by category with checkboxes."
+}
+</script>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Shane's Meals</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #f1f5f9;
+  --card: #ffffff;
+  --primary: #2563eb;
+  --text: #0f172a;
+  --muted: #64748b;
+  --border: #e2e8f0;
+  --train-color: #16a34a;
+  --rest-color: #7c3aed;
+  --weekend-color: #db2777;
+  --radius: 14px;
+  --bottom-nav-h: 72px;
+  --header-h: 56px;
+}
+html, body {
+  height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 430px;
+  margin: 0 auto;
+  background: var(--bg);
+  position: relative;
+}
+header {
+  height: var(--header-h);
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+header h1 { font-size: 18px; font-weight: 800; letter-spacing: -0.3px; }
+header .date { font-size: 12px; color: var(--muted); font-weight: 500; }
+#content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  padding-bottom: calc(var(--bottom-nav-h) + 14px);
+  -webkit-overflow-scrolling: touch;
+}
+nav#tabs {
+  height: var(--bottom-nav-h);
+  background: var(--card);
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: stretch;
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 430px;
+  z-index: 10;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tab-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  transition: color 0.15s;
+  padding-top: 8px;
+}
+.tab-btn.active { color: var(--primary); }
+.tab-btn svg { width: 22px; height: 22px; }
+
+/* Cards */
+.card {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+/* Schedule tab */
+.week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.day-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  padding: 4px 2px;
+  border-radius: 10px;
+  transition: background 0.1s;
+}
+.day-cell:active { background: var(--border); }
+.day-label { font-size: 9px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; }
+.day-num {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  background: transparent;
+  color: var(--text);
+  transition: all 0.15s;
+}
+.day-cell.today .day-num { background: var(--primary); color: white; }
+.day-cell.selected:not(.today) .day-num { background: var(--border); }
+.day-plan-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border); transition: background 0.15s; }
+.day-plan-dot.training { background: var(--train-color); }
+.day-plan-dot.rest { background: var(--rest-color); }
+.day-plan-dot.weekend { background: var(--weekend-color); }
+
+/* Plan picker */
+.plan-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.plan-option {
+  padding: 12px 10px;
+  border-radius: 12px;
+  border: 2px solid var(--border);
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: center;
+}
+.plan-option:active { opacity: 0.8; }
+.plan-option.selected { border-width: 2px; }
+.plan-option .plan-icon { font-size: 22px; margin-bottom: 4px; }
+.plan-option .plan-name { font-size: 12px; font-weight: 700; }
+.plan-option .plan-macros { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+/* Macro display */
+.macro-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 14px; }
+.macro-pill { background: var(--bg); border-radius: 10px; padding: 10px 4px; text-align: center; }
+.macro-pill .value { font-size: 17px; font-weight: 800; line-height: 1; }
+.macro-pill .label { font-size: 10px; color: var(--muted); margin-top: 3px; font-weight: 500; }
+.macro-bar-row { margin-bottom: 10px; }
+.macro-label { display: flex; justify-content: space-between; font-size: 11px; font-weight: 500; margin-bottom: 4px; color: var(--muted); }
+.macro-label strong { color: var(--text); }
+.macro-bar { height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.macro-bar-fill { height: 100%; border-radius: 3px; transition: width 0.5s ease; }
+
+/* Meal list */
+.meal-row {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.meal-row:last-child { border-bottom: none; }
+.meal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.meal-timing {
+  font-size: 10px;
+  color: var(--muted);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  margin-bottom: 3px;
+}
+.meal-name { font-size: 14px; font-weight: 600; line-height: 1.3; }
+.meal-macros { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.meal-chevron { color: var(--muted); transition: transform 0.2s; flex-shrink: 0; margin-top: 2px; }
+.meal-chevron.open { transform: rotate(90deg); }
+.meal-detail {
+  font-size: 13px;
+  color: #374151;
+  margin-top: 10px;
+  padding: 11px 12px;
+  background: var(--bg);
+  border-radius: 10px;
+  line-height: 1.6;
+  display: none;
+}
+.meal-detail.open { display: block; }
+
+/* Copy button */
+.copy-btn {
+  min-width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 19px;
+  transition: all 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.copy-btn:active { transform: scale(0.88); }
+.copy-btn.copied { background: #f0fdf4; border-color: #86efac; color: var(--train-color); font-size: 15px; font-weight: 700; }
+
+/* Chat tab */
+@keyframes blink { 0%,100%{opacity:0.2} 50%{opacity:1} }
+.dot { display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--muted); animation:blink 1.2s infinite; }
+.dot:nth-child(2) { animation-delay:0.2s; }
+.dot:nth-child(3) { animation-delay:0.4s; }
+
+/* Prep */
+.prep-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.prep-item:last-child { border-bottom: none; }
+.check-circle {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  flex-shrink: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+}
+.check-circle.checked { background: var(--train-color); border-color: var(--train-color); }
+.prep-text { flex: 1; font-size: 14px; transition: all 0.15s; }
+.prep-text.checked { text-decoration: line-through; color: var(--muted); }
+.prep-qty { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+
+/* Grocery */
+.grocery-cat-title {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.grocery-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+}
+.grocery-item:last-child { border-bottom: none; }
+.check-square {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 2px solid var(--border);
+  flex-shrink: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+}
+.check-square.checked { background: var(--primary); border-color: var(--primary); }
+.grocery-name { flex: 1; font-size: 14px; }
+.grocery-name.checked { text-decoration: line-through; color: var(--muted); }
+.grocery-qty { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+
+/* Day nav strip */
+.day-nav {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  margin-bottom: 14px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.day-nav::-webkit-scrollbar { display: none; }
+.day-nav-btn {
+  flex-shrink: 0;
+  padding: 6px 13px;
+  border-radius: 20px;
+  border: 2px solid transparent;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--card);
+  color: var(--muted);
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.day-nav-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+.day-nav-btn.is-today { border-color: var(--primary); color: var(--primary); }
+.day-nav-btn.active.is-today { color: white; }
+
+/* Empty state */
+.empty-state { text-align: center; padding: 48px 20px; color: var(--muted); }
+.empty-state .icon { font-size: 44px; margin-bottom: 12px; }
+.empty-state p { font-size: 14px; line-height: 1.6; }
+
+/* Week summary tags */
+.week-summary { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.week-tag { padding: 5px 11px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+
+/* Info banner */
+.info-banner {
+  border-radius: var(--radius);
+  padding: 13px 15px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.section-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  margin-bottom: 10px;
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Shane's Meals</h1>
+    <span class="date" id="header-date"></span>
+  </header>
+  <div id="content"></div>
+  <nav id="tabs">
+    <button class="tab-btn active" onclick="setTab('meals')" id="tab-meals">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 8h1a4 4 0 010 8h-1"/><path d="M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8z"/>
+        <line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/>
+      </svg>
+      Meals
+    </button>
+    <button class="tab-btn" onclick="setTab('schedule')" id="tab-schedule">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/>
+        <line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+      </svg>
+      Schedule
+    </button>
+    <button class="tab-btn" onclick="setTab('prep')" id="tab-prep">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
+      </svg>
+      Prep
+    </button>
+    <button class="tab-btn" onclick="setTab('grocery')" id="tab-grocery">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/>
+        <line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/>
+      </svg>
+      Grocery
+    </button>
+    <button class="tab-btn" onclick="setTab('ask')" id="tab-ask">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
+      </svg>
+      Ask
+    </button>
+  </nav>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// DATA
+// ─────────────────────────────────────────────
+const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+
+const PLAN_TYPES = {
+  'training-home': {
+    label: 'Training · Home', short: 'Train/Home', icon: '🏋️',
+    color: '#16a34a', bg: '#f0fdf4', category: 'training',
+    targets: { p: 220, c: 430, f: 85, kcal: 3450 },
+    meals: [
+      { timing: 'Morning', name: 'Smoothie', p: 65, c: 93, f: 7, kcal: 687,
+        detail: '1 scoop True Nutrition soy & egg protein · ¾ cup liquid egg whites · 100g GF rolled oats · 200g mixed berries' },
+      { timing: 'Mid-morning', name: 'Rice cakes + almond butter + banana', p: 12, c: 82, f: 19, kcal: 528,
+        detail: '50g rice cakes · 2 tbsp almond butter · 1 large banana (150g)' },
+      { timing: 'Lunch', name: 'Chicken + rice + stir-fry veggies', p: 63, c: 96, f: 20, kcal: 809,
+        detail: '170g cooked chicken breast · 300g cooked white rice · 150g bell pepper, zucchini & carrots · 1 tbsp olive oil · garlic to taste' },
+      { timing: 'Pre/Post-workout', name: 'Protein oats + banana', p: 38, c: 61, f: 3, kcal: 414,
+        detail: '1 scoop True Nutrition protein · 50g GF oats (porridge or overnight oats) · 1 banana' },
+      { timing: 'Dinner', name: 'Ground beef + rice + roasted veggies', p: 48, c: 96, f: 34, kcal: 875,
+        detail: '150g cooked 90% lean ground beef · 300g cooked white rice · 150g mixed veggies · 1.5 tbsp olive oil · garlic & GF tamari' },
+      { timing: 'Before bed', name: 'Greek yogurt', p: 17, c: 9, f: 0, kcal: 102,
+        detail: '170g plain non-fat Greek yogurt' },
+    ],
+    ingredients: [
+      { name: 'Chicken breast', qty: 220, unit: 'g', cat: 'proteins' },
+      { name: '90% lean ground beef', qty: 165, unit: 'g', cat: 'proteins' },
+      { name: 'Liquid egg whites', qty: 0.75, unit: 'cup', cat: 'proteins' },
+      { name: 'Greek yogurt (non-fat)', qty: 170, unit: 'g', cat: 'proteins' },
+      { name: 'True Nutrition protein', qty: 2, unit: 'scoop', cat: 'supplements' },
+      { name: 'White rice (dry)', qty: 240, unit: 'g', cat: 'grains' },
+      { name: 'GF rolled oats', qty: 150, unit: 'g', cat: 'grains' },
+      { name: 'Rice cakes', qty: 50, unit: 'g', cat: 'grains' },
+      { name: 'Mixed berries (frozen)', qty: 200, unit: 'g', cat: 'produce' },
+      { name: 'Bananas', qty: 2, unit: 'count', cat: 'produce' },
+      { name: 'Mixed veggies (bell pepper, zucchini, carrots)', qty: 300, unit: 'g', cat: 'produce' },
+      { name: 'Almond butter', qty: 2, unit: 'tbsp', cat: 'pantry' },
+      { name: 'Olive oil', qty: 2.5, unit: 'tbsp', cat: 'pantry' },
+      { name: 'GF tamari', qty: 1, unit: 'use', cat: 'pantry' },
+    ],
+    prep: [
+      { task: 'Cook white rice (batch)', qty: 600, unit: 'g cooked' },
+      { task: 'Cook chicken breast', qty: 170, unit: 'g cooked' },
+      { task: 'Cook 90% lean ground beef', qty: 150, unit: 'g cooked' },
+      { task: 'Prep stir-fry / roast veggies', qty: 300, unit: 'g' },
+      { task: 'Prep protein oats (make night before)', qty: 1, unit: 'serving' },
+    ]
+  },
+  'rest-home': {
+    label: 'Rest · Home', short: 'Rest/Home', icon: '😴',
+    color: '#7c3aed', bg: '#faf5ff', category: 'rest',
+    targets: { p: 220, c: 300, f: 95, kcal: 3000 },
+    meals: [
+      { timing: 'Morning', name: 'Smoothie (smaller)', p: 61, c: 70, f: 5, kcal: 569,
+        detail: '1 scoop True Nutrition protein · ¾ cup liquid egg whites · 75g GF rolled oats · 150g mixed berries' },
+      { timing: 'Mid-morning', name: 'Rice cakes + almond butter + banana', p: 10, c: 58, f: 18, kcal: 414,
+        detail: '30g rice cakes · 2 tbsp almond butter · 1 medium banana (120g)' },
+      { timing: 'Lunch', name: 'Chicken + rice + sautéed veggies', p: 60, c: 61, f: 33, kcal: 768,
+        detail: '170g cooked chicken breast · 175g cooked white rice · 150g mixed veggies · 2 tbsp olive oil · garlic to taste' },
+      { timing: 'Afternoon', name: 'Protein oats + berries', p: 35, c: 32, f: 2, kcal: 284,
+        detail: '1 scoop True Nutrition protein · 30g GF oats · 100g mixed berries' },
+      { timing: 'Dinner', name: 'Turkey + rice + veggies', p: 56, c: 75, f: 38, kcal: 868,
+        detail: '170g cooked turkey breast · 225g cooked white rice · 150g mixed veggies · 2.5 tbsp olive oil · garlic & herbs' },
+      { timing: 'Before bed', name: 'Greek yogurt', p: 17, c: 9, f: 0, kcal: 102,
+        detail: '170g plain non-fat Greek yogurt' },
+    ],
+    ingredients: [
+      { name: 'Chicken breast', qty: 220, unit: 'g', cat: 'proteins' },
+      { name: 'Turkey breast', qty: 220, unit: 'g', cat: 'proteins' },
+      { name: 'Liquid egg whites', qty: 0.75, unit: 'cup', cat: 'proteins' },
+      { name: 'Greek yogurt (non-fat)', qty: 170, unit: 'g', cat: 'proteins' },
+      { name: 'True Nutrition protein', qty: 2, unit: 'scoop', cat: 'supplements' },
+      { name: 'White rice (dry)', qty: 160, unit: 'g', cat: 'grains' },
+      { name: 'GF rolled oats', qty: 105, unit: 'g', cat: 'grains' },
+      { name: 'Rice cakes', qty: 30, unit: 'g', cat: 'grains' },
+      { name: 'Mixed berries (frozen)', qty: 250, unit: 'g', cat: 'produce' },
+      { name: 'Bananas', qty: 1, unit: 'count', cat: 'produce' },
+      { name: 'Mixed veggies (bell pepper, zucchini, carrots)', qty: 300, unit: 'g', cat: 'produce' },
+      { name: 'Almond butter', qty: 2, unit: 'tbsp', cat: 'pantry' },
+      { name: 'Olive oil', qty: 4.5, unit: 'tbsp', cat: 'pantry' },
+    ],
+    prep: [
+      { task: 'Cook white rice (batch)', qty: 400, unit: 'g cooked' },
+      { task: 'Cook chicken breast', qty: 170, unit: 'g cooked' },
+      { task: 'Cook turkey breast', qty: 170, unit: 'g cooked' },
+      { task: 'Sauté / roast veggies', qty: 300, unit: 'g' },
+    ]
+  },
+  'training-office': {
+    label: 'Training · Office', short: 'Train/Office', icon: '🏋️🏢',
+    color: '#2563eb', bg: '#eff6ff', category: 'training',
+    targets: { p: 220, c: 430, f: 85, kcal: 3450 },
+    meals: [
+      { timing: 'Morning (home)', name: 'Smoothie', p: 65, c: 93, f: 7, kcal: 687,
+        detail: '1 scoop True Nutrition protein · ¾ cup liquid egg whites · 100g GF rolled oats · 200g mixed berries' },
+      { timing: 'Morning (office)', name: 'Protein shake + banana', p: 31, c: 27, f: 0, kcal: 225,
+        detail: '1 scoop True Nutrition protein in water · 1 banana (bring from home)' },
+      { timing: 'Lunch (cafeteria)', name: 'Protein + large starch + veggies', p: 57, c: 96, f: 20, kcal: 796,
+        detail: 'Grilled chicken or turkey (~150g) · large rice or potato portion · vegetables.\nAvoid: bread, pasta, cream sauces, fried foods.\nTell server: "gluten-free, no dairy."' },
+      { timing: 'Afternoon (office)', name: 'GoMacro PB Choc Chip bar', p: 11, c: 35, f: 13, kcal: 290,
+        detail: 'GoMacro Peanut Butter Chocolate Chip MacroBar (70g bar).\nTip: Keep 30g GF crackers/rice cakes at desk to close the ~55g carb gap.' },
+      { timing: 'Dinner (home)', name: 'Chicken + rice + roasted veggies', p: 60, c: 124, f: 27, kcal: 1023,
+        detail: '150g cooked chicken breast · 400g cooked white rice · 150g mixed veggies · 2 tbsp olive oil · garlic & GF tamari' },
+      { timing: 'Before bed', name: 'Greek yogurt', p: 17, c: 9, f: 0, kcal: 102,
+        detail: '170g plain non-fat Greek yogurt' },
+    ],
+    ingredients: [
+      { name: 'Chicken breast', qty: 195, unit: 'g', cat: 'proteins' },
+      { name: 'Liquid egg whites', qty: 0.75, unit: 'cup', cat: 'proteins' },
+      { name: 'Greek yogurt (non-fat)', qty: 170, unit: 'g', cat: 'proteins' },
+      { name: 'True Nutrition protein', qty: 2, unit: 'scoop', cat: 'supplements' },
+      { name: 'GoMacro PB Choc Chip bar', qty: 1, unit: 'count', cat: 'supplements' },
+      { name: 'White rice (dry)', qty: 160, unit: 'g', cat: 'grains' },
+      { name: 'GF rolled oats', qty: 100, unit: 'g', cat: 'grains' },
+      { name: 'Mixed berries (frozen)', qty: 200, unit: 'g', cat: 'produce' },
+      { name: 'Bananas', qty: 1, unit: 'count', cat: 'produce' },
+      { name: 'Mixed veggies (bell pepper, zucchini, carrots)', qty: 150, unit: 'g', cat: 'produce' },
+      { name: 'Olive oil', qty: 2, unit: 'tbsp', cat: 'pantry' },
+      { name: 'GF tamari', qty: 1, unit: 'use', cat: 'pantry' },
+    ],
+    prep: [
+      { task: 'Cook white rice (batch)', qty: 400, unit: 'g cooked' },
+      { task: 'Cook chicken breast', qty: 150, unit: 'g cooked' },
+      { task: 'Roast veggies (dinner only)', qty: 150, unit: 'g' },
+    ]
+  },
+  'rest-office': {
+    label: 'Rest · Office', short: 'Rest/Office', icon: '😴🏢',
+    color: '#d97706', bg: '#fffbeb', category: 'rest',
+    targets: { p: 220, c: 300, f: 95, kcal: 3000 },
+    meals: [
+      { timing: 'Morning (home)', name: 'Smoothie (smaller)', p: 61, c: 70, f: 5, kcal: 569,
+        detail: '1 scoop True Nutrition protein · ¾ cup liquid egg whites · 75g GF rolled oats · 150g mixed berries' },
+      { timing: 'Morning (office)', name: 'Protein shake', p: 30, c: 0, f: 0, kcal: 120,
+        detail: '1 scoop True Nutrition protein in water only.' },
+      { timing: 'Lunch (cafeteria)', name: 'Protein + moderate starch + veggies', p: 54, c: 68, f: 23, kcal: 700,
+        detail: 'Same strategy as training office but smaller starch portion.\nTell server: "gluten-free, no dairy."' },
+      { timing: 'Afternoon (office)', name: 'GoMacro PB Choc Chip bar', p: 11, c: 35, f: 13, kcal: 290,
+        detail: 'GoMacro Peanut Butter Chocolate Chip MacroBar (70g).\nTip: Add a banana to close the ~45g carb gap.' },
+      { timing: 'Dinner (home)', name: 'Chicken or turkey + rice + veggies', p: 65, c: 82, f: 46, kcal: 998,
+        detail: '180g cooked chicken or turkey breast · 250g cooked white rice · 150g mixed veggies · 3 tbsp olive oil · garlic & herbs\nNote: 3 tbsp olive oil is intentional — rest days target 95g fat.' },
+      { timing: 'Before bed', name: 'Greek yogurt', p: 17, c: 9, f: 0, kcal: 102,
+        detail: '170g plain non-fat Greek yogurt' },
+    ],
+    ingredients: [
+      { name: 'Chicken breast', qty: 235, unit: 'g', cat: 'proteins' },
+      { name: 'Liquid egg whites', qty: 0.75, unit: 'cup', cat: 'proteins' },
+      { name: 'Greek yogurt (non-fat)', qty: 170, unit: 'g', cat: 'proteins' },
+      { name: 'True Nutrition protein', qty: 2, unit: 'scoop', cat: 'supplements' },
+      { name: 'GoMacro PB Choc Chip bar', qty: 1, unit: 'count', cat: 'supplements' },
+      { name: 'White rice (dry)', qty: 100, unit: 'g', cat: 'grains' },
+      { name: 'GF rolled oats', qty: 75, unit: 'g', cat: 'grains' },
+      { name: 'Mixed berries (frozen)', qty: 150, unit: 'g', cat: 'produce' },
+      { name: 'Mixed veggies (bell pepper, zucchini, carrots)', qty: 150, unit: 'g', cat: 'produce' },
+      { name: 'Olive oil', qty: 3, unit: 'tbsp', cat: 'pantry' },
+    ],
+    prep: [
+      { task: 'Cook white rice (batch)', qty: 250, unit: 'g cooked' },
+      { task: 'Cook chicken or turkey breast', qty: 180, unit: 'g cooked' },
+      { task: 'Roast veggies (dinner only)', qty: 150, unit: 'g' },
+    ]
+  },
+  'weekend': {
+    label: 'Weekend', short: 'Weekend', icon: '🌮',
+    color: '#db2777', bg: '#fdf2f8', category: 'weekend',
+    targets: { p: 220, c: 300, f: 85, kcal: 3000 },
+    meals: [
+      { timing: 'Morning', name: 'Smoothie (make at home first)', p: 63, c: 82, f: 6, kcal: 628,
+        detail: '1 scoop True Nutrition protein · ¾ cup liquid egg whites · 85g GF oats · 175g mixed berries\nAnchors your protein and morning carbs before going out.' },
+      { timing: 'Out / flexible', name: 'Grilled protein + rice or potato', p: 40, c: 75, f: 20, kcal: 640,
+        detail: 'What to order: Grilled protein (chicken, steak, shrimp, fish) + rice or potato sides. Bowl-format restaurants are ideal.\nAvoid: cream sauces · cheese · regular soy sauce · flour tortillas · pasta · breaded proteins.\nTell server: "gluten-free, no dairy."' },
+      { timing: 'Flexible', name: 'Track & adjust in MacroFactor', p: null, c: null, f: null, kcal: null,
+        detail: 'Portion guide: Palm-size protein ≈ 30–50g P · Fist of rice ≈ 50–70g C · Cooking oil ≈ 15–20g F.\n\nGreat restaurant types:\n• Asian — rice dishes, grilled meats, GF tamari\n• Mexican — rice bowls, corn tortillas (not flour)\n• Mediterranean — rice + grilled proteins (skip hummus — it\'s a legume)\n• American grill — steak or chicken + potato' },
+    ],
+    ingredients: [
+      { name: 'Liquid egg whites', qty: 0.75, unit: 'cup', cat: 'proteins' },
+      { name: 'True Nutrition protein', qty: 1, unit: 'scoop', cat: 'supplements' },
+      { name: 'GF rolled oats', qty: 85, unit: 'g', cat: 'grains' },
+      { name: 'Mixed berries (frozen)', qty: 175, unit: 'g', cat: 'produce' },
+    ],
+    prep: []
+  }
+};
+
+const CAT_META = {
+  proteins:     { label: '🥩 Proteins',     order: 1 },
+  grains:       { label: '🌾 Grains',       order: 2 },
+  produce:      { label: '🥦 Produce',      order: 3 },
+  pantry:       { label: '🫙 Pantry',       order: 4 },
+  supplements:  { label: '💊 Supplements',  order: 5 },
+};
+
+// ─────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────
+const today = new Date();
+const todayDow = (today.getDay() + 6) % 7; // 0=Mon … 6=Sun
+
+const state = {
+  activeTab: 'meals',
+  schedule: ['training-office','rest-office','training-office','training-home','rest-home','weekend','weekend'],
+  selectedDay: todayDow,
+  openMeals: {},
+  prepChecked: {},
+  groceryChecked: {},
+  chatMessages: [],
+  chatLoading: false,
+};
+
+// ─────────────────────────────────────────────
+// HELPERS
+// ─────────────────────────────────────────────
+function getWeekDates() {
+  const dates = [];
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - todayDow);
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    dates.push(d);
+  }
+  return dates;
+}
+
+function fmtDate(d) {
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function fmtQty(qty, unit) {
+  const r = Math.round(qty * 4) / 4;
+  if (unit === 'count')  return `×${Math.round(qty)}`;
+  if (unit === 'cup')    return `${r} cup${qty !== 1 ? 's' : ''}`;
+  if (unit === 'scoop')  return `${Math.round(qty)} scoop${qty !== 1 ? 's' : ''}`;
+  if (unit === 'tbsp')   return `${Math.round(qty * 2) / 2} tbsp`;
+  if (unit === 'use')    return 'as needed';
+  if (unit === 'g')      return `${Math.round(qty)}g`;
+  return `${qty} ${unit}`;
+}
+
+function svgCheck() {
+  return `<svg width="13" height="13" viewBox="0 0 13 13" fill="none"><polyline points="2,7 5.5,10.5 11,3" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+function computeGrocery() {
+  const map = {};
+  state.schedule.forEach(pid => {
+    if (!pid) return;
+    PLAN_TYPES[pid].ingredients.forEach(ing => {
+      const key = `${ing.cat}||${ing.name}||${ing.unit}`;
+      if (!map[key]) map[key] = { name: ing.name, qty: 0, unit: ing.unit, cat: ing.cat };
+      map[key].qty += ing.qty;
+    });
+  });
+  return Object.values(map);
+}
+
+function computePrep() {
+  const map = {};
+  state.schedule.forEach(pid => {
+    if (!pid) return;
+    PLAN_TYPES[pid].prep.forEach(p => {
+      if (!map[p.task]) map[p.task] = { task: p.task, qty: 0, unit: p.unit };
+      map[p.task].qty += p.qty;
+    });
+  });
+  return Object.values(map);
+}
+
+// ─────────────────────────────────────────────
+// RENDER
+// ─────────────────────────────────────────────
+function render() {
+  const el = document.getElementById('content');
+  if (state.activeTab === 'schedule')    el.innerHTML = renderSchedule();
+  else if (state.activeTab === 'meals')  el.innerHTML = renderMeals();
+  else if (state.activeTab === 'prep')   el.innerHTML = renderPrep();
+  else if (state.activeTab === 'grocery') el.innerHTML = renderGrocery();
+  else if (state.activeTab === 'ask')    el.innerHTML = renderAsk();
+
+  if (state.activeTab === 'ask') scrollChatToBottom();
+
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(`tab-${state.activeTab}`).classList.add('active');
+}
+
+function renderSchedule() {
+  const dates = getWeekDates();
+
+  // Week grid
+  let html = `<div class="card">
+    <div class="section-label" style="margin-bottom:14px">Week of ${fmtDate(dates[0])}</div>
+    <div class="week-grid">`;
+  dates.forEach((d, i) => {
+    const isToday   = i === todayDow;
+    const isSelected = i === state.selectedDay;
+    const pid = state.schedule[i];
+    const plan = pid ? PLAN_TYPES[pid] : null;
+    const dotClass = plan ? plan.category : '';
+    html += `<div class="day-cell${isToday ? ' today' : ''}${isSelected ? ' selected' : ''}" onclick="selectDay(${i})">
+      <div class="day-label">${DAYS[i]}</div>
+      <div class="day-num">${d.getDate()}</div>
+      <div class="day-plan-dot ${dotClass}"></div>
+    </div>`;
+  });
+  html += `</div></div>`;
+
+  // Plan picker for selected day
+  const selDate = dates[state.selectedDay];
+  html += `<div class="card">
+    <div class="section-label" style="margin-bottom:12px">${DAYS[state.selectedDay]}, ${fmtDate(selDate)}</div>
+    <div class="plan-picker">`;
+
+  Object.entries(PLAN_TYPES).forEach(([id, plan]) => {
+    const sel = state.schedule[state.selectedDay] === id;
+    html += `<div class="plan-option${sel ? ' selected' : ''}"
+      style="${sel ? `border-color:${plan.color};background:${plan.bg}` : ''}"
+      onclick="setPlan(${state.selectedDay},'${id}')">
+      <div class="plan-icon">${plan.icon}</div>
+      <div class="plan-name" style="color:${sel ? plan.color : 'var(--text)'}">${plan.short}</div>
+      <div class="plan-macros">${plan.targets.p}P · ${plan.targets.c}C · ${plan.targets.f}F</div>
+    </div>`;
+  });
+
+  html += `</div></div>`;
+
+  // Week summary
+  const counts = {};
+  state.schedule.forEach(p => { if (p) counts[p] = (counts[p]||0)+1; });
+  html += `<div class="card">
+    <div class="section-label">This week</div>
+    <div class="week-summary">`;
+  Object.entries(counts).forEach(([id, n]) => {
+    const plan = PLAN_TYPES[id];
+    html += `<span class="week-tag" style="background:${plan.bg};color:${plan.color}">${plan.icon} ${plan.short} ×${n}</span>`;
+  });
+  html += `</div></div>`;
+
+  return html;
+}
+
+function renderMeals() {
+  const dates = getWeekDates();
+
+  // Day strip
+  let html = `<div class="day-nav">`;
+  dates.forEach((d, i) => {
+    const isToday = i === todayDow;
+    const isSel   = i === state.selectedDay;
+    html += `<button class="day-nav-btn${isSel ? ' active' : ''}${isToday && !isSel ? ' is-today' : ''}"
+      onclick="selectDay(${i})">${DAYS[i]} ${d.getDate()}</button>`;
+  });
+  html += `</div>`;
+
+  // Plan switcher row
+  html += `<div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">
+    <div style="flex:1;display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:1px">`;
+  Object.entries(PLAN_TYPES).forEach(([id, plan]) => {
+    const sel = state.schedule[state.selectedDay] === id;
+    html += `<button onclick="setPlan(${state.selectedDay},'${id}')"
+      style="flex-shrink:0;padding:6px 11px;border-radius:20px;border:2px solid ${sel?plan.color:'var(--border)'};background:${sel?plan.bg:'transparent'};color:${sel?plan.color:'var(--muted)'};font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;transition:all 0.15s;-webkit-tap-highlight-color:transparent">
+      ${plan.icon} ${plan.short}
+    </button>`;
+  });
+  html += `</div>
+    <button onclick="setTab('schedule')" style="flex-shrink:0;display:flex;align-items:center;gap:4px;padding:7px 11px;border-radius:20px;border:1.5px solid var(--border);background:var(--card);color:var(--muted);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      Week
+    </button>
+  </div>`;
+
+  const pid = state.schedule[state.selectedDay];
+  if (!pid) {
+    return html + `<div class="empty-state"><div class="icon">📅</div><p>Tap a plan type above to assign today.</p></div>`;
+  }
+
+  const plan = PLAN_TYPES[pid];
+  const totals = plan.meals.reduce((s, m) => ({
+    p: s.p+(m.p||0), c: s.c+(m.c||0), f: s.f+(m.f||0), kcal: s.kcal+(m.kcal||0)
+  }), {p:0,c:0,f:0,kcal:0});
+
+  // Header card — compact
+  html += `<div class="card" style="padding:12px 14px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:7px">
+        <span style="font-size:18px">${plan.icon}</span>
+        <span style="font-size:14px;font-weight:800">${plan.label}</span>
+      </div>
+      <span style="font-size:12px;color:var(--muted);font-weight:600">${totals.kcal.toLocaleString()} kcal</span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+      ${compactMacro('Protein', totals.p, plan.targets.p, '#ef4444')}
+      ${compactMacro('Carbs',   totals.c, plan.targets.c, '#f59e0b')}
+      ${compactMacro('Fat',     totals.f, plan.targets.f, '#8b5cf6')}
+    </div>
+  </div>`;
+
+  // Meals
+  html += `<div class="card">`;
+  plan.meals.forEach((meal, mi) => {
+    const key = `${pid}-${mi}`;
+    const open = !!state.openMeals[key];
+    const hasNums = meal.p !== null;
+    const copyText = `${meal.name}\n${meal.detail}${hasNums ? `\n\nP: ${meal.p}g  C: ${meal.c}g  F: ${meal.f}g  |  ${meal.kcal} kcal` : ''}`;
+    const escapedCopy = copyText.replace(/\\/g,'\\\\').replace(/`/g,'\\`').replace(/\$/g,'\\$');
+    html += `<div class="meal-row" onclick="toggleMeal('${key}')">
+      <div class="meal-header">
+        <div style="flex:1">
+          <div class="meal-timing">${meal.timing}</div>
+          <div class="meal-name">${meal.name}</div>
+          ${hasNums ? `<div class="meal-macros">${meal.p}P · ${meal.c}C · ${meal.f}F · ${meal.kcal} kcal</div>` : ''}
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;margin-left:8px">
+          <button class="copy-btn" id="copy-${key}" onclick="event.stopPropagation();copyMeal('${key}',\`${escapedCopy}\`)" title="Copy for MacroFactor">📋</button>
+          <svg class="meal-chevron${open?' open':''}" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6,4 10,8 6,12"/></svg>
+        </div>
+      </div>
+      <div class="meal-detail${open?' open':''}">${meal.detail.replace(/\n/g,'<br>')}</div>
+    </div>`;
+  });
+  html += `</div>`;
+
+  return html;
+}
+
+function compactMacro(label, val, target, color) {
+  const pct  = Math.min(100, Math.round(val / target * 100));
+  const diff = val - target;
+  const ok   = Math.abs(diff) <= 10;
+  const diffStr = (diff > 0 ? '+' : '') + diff + 'g';
+  return `<div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px">
+      <span style="font-size:11px;font-weight:700;color:${color}">${label}</span>
+      <span style="font-size:11px;font-weight:600;color:${ok?'var(--muted)':diff>0?'#ef4444':'#d97706'}">${val}g ${ok?'✓':diffStr}</span>
+    </div>
+    <div style="height:4px;background:var(--border);border-radius:2px;overflow:hidden">
+      <div style="height:100%;width:${pct}%;background:${color};border-radius:2px"></div>
+    </div>
+    <div style="font-size:10px;color:var(--muted);margin-top:2px">/ ${target}g</div>
+  </div>`;
+}
+
+function macroBar(label, val, target, color) {
+  const pct  = Math.min(100, Math.round(val / target * 100));
+  const diff = val - target;
+  const ok   = Math.abs(diff) <= 10;
+  const diffStr = diff > 0 ? `+${diff}g` : `${diff}g`;
+  return `<div class="macro-bar-row">
+    <div class="macro-label">
+      <strong>${label}</strong>
+      <span style="color:${ok ? 'var(--muted)' : diff > 0 ? '#ef4444' : '#d97706'}">${val}g / ${target}g ${ok ? '✓' : `(${diffStr})`}</span>
+    </div>
+    <div class="macro-bar"><div class="macro-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+  </div>`;
+}
+
+function renderPrep() {
+  const prepList = computePrep();
+
+  if (!prepList.length) {
+    return `<div class="empty-state"><div class="icon">🍳</div><p>No prep needed — all weekend days this week!</p></div>`;
+  }
+
+  const doneCount = Object.values(state.prepChecked).filter(Boolean).length;
+
+  let html = `<div class="info-banner" style="background:#f0fdf4;border:1px solid #bbf7d0">
+    <div style="font-size:14px;font-weight:800;color:#15803d;margin-bottom:3px">🗓 Weekly Batch Prep</div>
+    <div style="font-size:12px;color:#16a34a;line-height:1.5">Do this once on Sunday. Quantities are totals for all 7 days based on your schedule.</div>
+    <div style="font-size:12px;color:#16a34a;margin-top:6px">${doneCount}/${prepList.length} done</div>
+  </div>`;
+
+  html += `<div class="card">`;
+  prepList.forEach((item, i) => {
+    const checked = !!state.prepChecked[i];
+    html += `<div class="prep-item">
+      <div class="check-circle${checked?' checked':''}" onclick="togglePrep(${i})">${checked?svgCheck():''}</div>
+      <div class="prep-text${checked?' checked':''}">${item.task}</div>
+      <div class="prep-qty">${fmtQty(item.qty, item.unit)}</div>
+    </div>`;
+  });
+  html += `</div>`;
+
+  html += `<div class="card">
+    <div class="section-label">💡 Prep tips</div>
+    <div style="font-size:13px;color:var(--muted);line-height:1.7">
+      • Cook rice in a large batch — keeps 5 days refrigerated<br>
+      • Season proteins simply (garlic, GF tamari, herbs) so they work across meals<br>
+      • Pre-bag smoothie packs (oats + berries) in freezer — just add protein & egg whites in the morning<br>
+      • Roast a big tray of veggies (bell pepper, zucchini, carrots) all at once
+    </div>
+  </div>`;
+
+  return html;
+}
+
+function renderGrocery() {
+  const items = computeGrocery();
+
+  if (!items.length) {
+    return `<div class="empty-state"><div class="icon">🛒</div><p>No ingredients yet.<br>Add plans in Schedule first.</p></div>`;
+  }
+
+  // Group by cat
+  const grouped = {};
+  items.forEach(item => {
+    if (!grouped[item.cat]) grouped[item.cat] = [];
+    grouped[item.cat].push(item);
+  });
+
+  const checkedN = Object.values(state.groceryChecked).filter(Boolean).length;
+  const totalN   = items.length;
+
+  let html = `<div class="info-banner" style="background:#eff6ff;border:1px solid #bfdbfe">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <div style="font-size:14px;font-weight:800;color:#1d4ed8">🛒 Shopping List</div>
+      <div style="font-size:13px;color:var(--muted)">${checkedN}/${totalN}</div>
+    </div>
+    <div style="font-size:12px;color:#2563eb;margin-top:3px">Auto-generated from this week's schedule</div>
+    ${checkedN > 0 ? `<button onclick="clearGrocery()" style="margin-top:8px;font-size:12px;color:#ef4444;background:none;border:none;cursor:pointer;padding:0;font-weight:600">Clear checked ×</button>` : ''}
+  </div>`;
+
+  const sortedCats = Object.keys(grouped).sort((a,b) => CAT_META[a].order - CAT_META[b].order);
+  sortedCats.forEach(cat => {
+    html += `<div class="card">
+      <div class="grocery-cat-title">${CAT_META[cat].label}</div>`;
+    grouped[cat].forEach(item => {
+      const key     = `${cat}||${item.name}`;
+      const checked = !!state.groceryChecked[key];
+      html += `<div class="grocery-item">
+        <div class="check-square${checked?' checked':''}" onclick="toggleGrocery('${key}')">${checked?svgCheck():''}</div>
+        <div class="grocery-name${checked?' checked':''}">${item.name}</div>
+        <div class="grocery-qty">${fmtQty(item.qty, item.unit)}</div>
+      </div>`;
+    });
+    html += `</div>`;
+  });
+
+  return html;
+}
+
+// ─────────────────────────────────────────────
+// ACTIONS
+// ─────────────────────────────────────────────
+// ─────────────────────────────────────────────
+// CHAT TAB
+// ─────────────────────────────────────────────
+function renderAsk() {
+  const minH = `calc(100dvh - var(--header-h) - var(--bottom-nav-h) - 28px)`;
+  let html = `<div style="display:flex;flex-direction:column;min-height:${minH}">
+    <div id="chat-msgs" style="flex:1;display:flex;flex-direction:column;gap:10px;padding-bottom:10px">`;
+
+  if (state.chatMessages.length === 0 && !state.chatLoading) {
+    html += `<div style="text-align:center;padding:36px 16px 20px;color:var(--muted)">
+      <div style="font-size:38px;margin-bottom:12px">💬</div>
+      <div style="font-size:15px;font-weight:800;color:var(--text);margin-bottom:8px">Ask about your plan</div>
+      <div style="font-size:13px;line-height:1.7">Substitutions · hitting macros · what to order out<br>FODMAP questions · meal timing · anything else</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;padding:0 4px">
+      ${['What can I swap for ground beef?','Am I hitting my protein target today?','What are good FODMAP-safe restaurants?','How do I add more carbs on a training day?'].map(q =>
+        `<button onclick="prefillChat('${q.replace(/'/g,"\\'")}');document.getElementById('chat-input').focus()"
+          style="text-align:left;padding:10px 14px;border-radius:12px;border:1.5px solid var(--border);background:var(--card);font-size:13px;color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent">${q}</button>`
+      ).join('')}
+    </div>`;
+  }
+
+  state.chatMessages.forEach(msg => {
+    if (msg.role === 'user') {
+      html += `<div style="align-self:flex-end;background:var(--primary);color:white;padding:10px 14px;border-radius:18px 18px 4px 18px;font-size:14px;max-width:84%;line-height:1.5;word-break:break-word">${escHtml(msg.text)}</div>`;
+    } else {
+      html += `<div style="align-self:flex-start;background:var(--card);border:1px solid var(--border);padding:10px 14px;border-radius:18px 18px 18px 4px;font-size:14px;max-width:92%;line-height:1.65;box-shadow:0 1px 3px rgba(0,0,0,0.06);word-break:break-word">${msg.text.replace(/\n/g,'<br>')}</div>`;
+    }
+  });
+
+  if (state.chatLoading) {
+    html += `<div style="align-self:flex-start;background:var(--card);border:1px solid var(--border);padding:12px 16px;border-radius:18px 18px 18px 4px;box-shadow:0 1px 3px rgba(0,0,0,0.06);display:flex;gap:5px;align-items:center">
+      <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+    </div>`;
+  }
+
+  html += `</div>
+    <div style="position:sticky;bottom:0;background:var(--bg);padding:8px 0 2px;display:flex;gap:8px;align-items:center">
+      <input id="chat-input" type="text" placeholder="Ask anything about your plan…"
+        style="flex:1;padding:11px 16px;border-radius:24px;border:1.5px solid var(--border);font-size:14px;outline:none;background:var(--card);-webkit-appearance:none;color:var(--text)"
+        onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat()}"
+        ${state.chatLoading ? 'disabled' : ''}>
+      <button onclick="sendChat()" ${state.chatLoading ? 'disabled' : ''}
+        style="width:44px;height:44px;flex-shrink:0;border-radius:50%;background:${state.chatLoading ? 'var(--border)' : 'var(--primary)'};border:none;cursor:${state.chatLoading ? 'default' : 'pointer'};display:flex;align-items:center;justify-content:center;transition:background 0.15s">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22,2 15,22 11,13 2,9"/></svg>
+      </button>
+    </div>
+  </div>`;
+
+  return html;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function prefillChat(text) {
+  const input = document.getElementById('chat-input');
+  if (input) input.value = text;
+}
+
+function scrollChatToBottom() {
+  setTimeout(() => {
+    const content = document.getElementById('content');
+    if (content) content.scrollTop = content.scrollHeight;
+  }, 60);
+}
+
+async function sendChat() {
+  const input = document.getElementById('chat-input');
+  if (!input) return;
+  const text = (input.value || '').trim();
+  if (!text || state.chatLoading) return;
+
+  state.chatMessages.push({ role: 'user', text });
+  state.chatLoading = true;
+  input.value = '';
+  render();
+  scrollChatToBottom();
+
+  // Build context
+  const pid = state.schedule[state.selectedDay];
+  const plan = pid ? PLAN_TYPES[pid] : null;
+  const ctx = {
+    today: DAYS[state.selectedDay],
+    planType: plan ? plan.label : 'none assigned',
+    targets: plan ? plan.targets : null,
+    meals: plan ? plan.meals.map(m => ({ timing: m.timing, name: m.name, p: m.p, c: m.c, f: m.f, kcal: m.kcal, detail: m.detail })) : [],
+    weekSchedule: state.schedule.map((p, i) => ({ day: DAYS[i], plan: p ? PLAN_TYPES[p].label : 'none' }))
+  };
+
+  const prompt = `You are a practical nutrition assistant for Shane, a competitive bodybuilder coached by Raif.
+
+Shane's dietary restrictions (strict): gluten-free, lactose-free, no whey protein, low FODMAP — garlic and onions are fine, but avoid beans/lentils/chickpeas (GOS), excess fructose (apples, pears, honey, mango), and polyols (mushrooms, cauliflower, stone fruits, blackberries, sugar alcohols). Strawberries, blueberries, and raspberries are fine in normal portions.
+
+Protein powder: True Nutrition soy and egg protein — 30g P, 0g C, 0g F per scoop. He tracks everything in MacroFactor.
+
+Current meal plan context:
+${JSON.stringify(ctx, null, 2)}
+
+Answer the following question concisely and practically. If suggesting food substitutions, always verify FODMAP safety. If discussing macros, reference his actual targets from the context above.
+
+Question: ${text}`;
+
+  try {
+    if (window.cowork && window.cowork.askClaude) {
+      const response = await window.cowork.askClaude(prompt, []);
+      state.chatMessages.push({ role: 'assistant', text: response });
+    } else {
+      state.chatMessages.push({ role: 'assistant', text: '⚠️ Chat requires the Cowork app. Open this as a Cowork artifact to enable it.' });
+    }
+  } catch(e) {
+    state.chatMessages.push({ role: 'assistant', text: 'Something went wrong — please try again.' });
+  }
+
+  state.chatLoading = false;
+  render();
+  scrollChatToBottom();
+}
+
+function setTab(tab) { state.activeTab = tab; render(); }
+function selectDay(i) { state.selectedDay = i; render(); }
+function setPlan(i, pid) { state.schedule[i] = pid; render(); }
+function toggleMeal(key) { state.openMeals[key] = !state.openMeals[key]; render(); }
+function togglePrep(i) { state.prepChecked[i] = !state.prepChecked[i]; render(); }
+function toggleGrocery(key) { state.groceryChecked[key] = !state.groceryChecked[key]; render(); }
+function clearGrocery() { state.groceryChecked = {}; render(); }
+
+function copyMeal(key, text) {
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('copy-' + key);
+    if (!btn) return;
+    btn.classList.add('copied');
+    btn.textContent = '✓ Copied';
+    setTimeout(() => {
+      btn.classList.remove('copied');
+      btn.textContent = '📋';
+    }, 1800);
+  }).catch(() => {
+    // Fallback for older browsers
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    const btn = document.getElementById('copy-' + key);
+    if (btn) {
+      btn.classList.add('copied');
+      btn.textContent = '✓ Copied';
+      setTimeout(() => { btn.classList.remove('copied'); btn.textContent = '📋'; }, 1800);
+    }
+  });
+}
+
+// ─────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────
+document.getElementById('header-date').textContent = today.toLocaleDateString('en-US', {
+  weekday: 'short', month: 'short', day: 'numeric'
+});
+render();
+</script>
+</body>
+</html>
